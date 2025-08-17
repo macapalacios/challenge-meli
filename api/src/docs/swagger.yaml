@@ -1,0 +1,632 @@
+openapi: 3.0.0
+info:
+  title: Dynamic Products API
+  description: |
+    REST API for managing products with dynamic attributes based on categories.
+    
+    Features:
+    - Dynamic product attributes by category
+    - Flexible filtering and sorting
+    - Role-based access control
+    - Input validation based on category rules
+  version: 1.0.0
+  contact:
+    name: Macarena Palacios
+    email: support@productsapi.com
+  license:
+    name: ISC
+    url: https://opensource.org/licenses/ISC
+
+servers:
+  - url: http://localhost:3000
+    description: Development server
+  - url: https://api.products.com
+    description: Production server
+
+tags:
+  - name: Products
+    description: Product management operations
+  - name: Categories
+    description: Product category operations
+  - name: Authentication
+    description: Authentication operations
+
+paths:
+  /api/products:
+    get:
+      tags:
+        - Products
+      summary: Get all products with dynamic filtering
+      description: |
+        Retrieve a paginated list of products with dynamic filtering based on category.
+        Each category has its own set of filterable attributes.
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+          description: Page number for pagination
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+          description: Number of items per page
+        - in: query
+          name: category
+          schema:
+            type: string
+          description: Filter by product category
+        - in: query
+          name: search
+          schema:
+            type: string
+          description: Search in name, description, and SKU
+        - in: query
+          name: sort
+          schema:
+            type: string
+          description: Field to sort by (must be valid for category)
+        - in: query
+          name: sortDirection
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+          description: Sort direction
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [draft, active, inactive, discontinued]
+          description: Filter by product status
+        - in: query
+          name: minPrice
+          schema:
+            type: number
+            minimum: 0
+          description: Minimum price filter
+        - in: query
+          name: maxPrice
+          schema:
+            type: number
+            minimum: 0
+          description: Maximum price filter
+        - in: query
+          name: tags
+          schema:
+            type: array
+            items:
+              type: string
+          description: Filter by tags
+        - in: query
+          name: attributes
+          schema:
+            type: object
+          description: Dynamic attribute filters based on category
+      responses:
+        '200':
+          description: Paginated list of products
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductListResponse'
+        '400':
+          description: Invalid query parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+    
+    post:
+      tags:
+        - Products
+      summary: Create new product
+      description: |
+        Create a new product with dynamic attributes based on its category.
+        Required attributes vary by category.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductRequest'
+      responses:
+        '201':
+          description: Product created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - Admin only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/products/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+        description: Product ID
+    
+    get:
+      tags:
+        - Products
+      summary: Get product by ID
+      description: Retrieve a specific product with its dynamic attributes
+      responses:
+        '200':
+          description: Product found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '404':
+          description: Product not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    
+    put:
+      tags:
+        - Products
+      summary: Update product
+      description: |
+        Update a product's attributes.
+        Validation rules are based on the product's category.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProductRequest'
+      responses:
+        '200':
+          description: Product updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - Admin only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Product not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    
+    delete:
+      tags:
+        - Products
+      summary: Delete product
+      description: Delete a product by ID
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Product deleted successfully
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - Admin only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Product not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/products/categories:
+    get:
+      tags:
+        - Categories
+      summary: Get product categories
+      description: |
+        Retrieve all available product categories with their attribute definitions
+        and validation rules.
+      responses:
+        '200':
+          description: List of categories
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  $ref: '#/components/schemas/CategoryDefinition'
+
+  /api/products/stats:
+    get:
+      tags:
+        - Products
+      summary: Get product statistics
+      description: |
+        Retrieve statistics about products, grouped by category.
+        Includes counts, price ranges, and popular attributes.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Product statistics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductStats'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - Admin only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Product:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Unique product identifier
+        name:
+          type: string
+          description: Product name
+        price:
+          type: number
+          format: float
+          description: Product price
+        description:
+          type: string
+          description: Product description
+        category:
+          type: string
+          description: Product category
+        image:
+          type: string
+          format: uri
+          description: Product image URL
+        sku:
+          type: string
+          description: Stock keeping unit
+        stock:
+          type: integer
+          description: Available stock
+        status:
+          type: string
+          enum: [draft, active, inactive, discontinued]
+          description: Product status
+        attributes:
+          type: object
+          description: Dynamic attributes based on category
+        tags:
+          type: array
+          items:
+            type: string
+          description: Product tags
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateProductRequest:
+      type: object
+      required:
+        - name
+        - price
+        - category
+        - sku
+        - attributes
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        price:
+          type: number
+          minimum: 0
+        description:
+          type: string
+          maxLength: 2000
+        category:
+          type: string
+        image:
+          type: string
+          format: uri
+        sku:
+          type: string
+          minLength: 1
+          maxLength: 50
+        stock:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum: [draft, active, inactive, discontinued]
+        attributes:
+          type: object
+          description: Dynamic attributes based on category
+        tags:
+          type: array
+          items:
+            type: string
+
+    UpdateProductRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        price:
+          type: number
+          minimum: 0
+        description:
+          type: string
+          maxLength: 2000
+        image:
+          type: string
+          format: uri
+        stock:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum: [draft, active, inactive, discontinued]
+        attributes:
+          type: object
+          description: Dynamic attributes based on category
+        tags:
+          type: array
+          items:
+            type: string
+
+    CategoryDefinition:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Category ID
+        name:
+          type: string
+          description: Category name
+        description:
+          type: string
+          description: Category description
+        attributes:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/AttributeDefinition'
+          description: Attribute definitions for this category
+        filters:
+          type: array
+          items:
+            type: string
+          description: Fields that can be used for filtering
+        sortableFields:
+          type: array
+          items:
+            type: string
+          description: Fields that can be used for sorting
+
+    AttributeDefinition:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [string, number, boolean, date, array, object]
+          description: Attribute data type
+        required:
+          type: boolean
+          description: Whether the attribute is required
+        label:
+          type: string
+          description: Display label for the attribute
+        description:
+          type: string
+          description: Attribute description
+        defaultValue:
+          type: object
+          description: Default value for the attribute
+        validations:
+          type: object
+          properties:
+            min:
+              type: number
+              description: Minimum value for numbers
+            max:
+              type: number
+              description: Maximum value for numbers
+            pattern:
+              type: string
+              description: Regex pattern for strings
+            enum:
+              type: array
+              description: Allowed values
+            minLength:
+              type: integer
+              description: Minimum length for strings/arrays
+            maxLength:
+              type: integer
+              description: Maximum length for strings/arrays
+            items:
+              $ref: '#/components/schemas/AttributeDefinition'
+              description: Definition for array items
+            properties:
+              type: object
+              additionalProperties:
+                $ref: '#/components/schemas/AttributeDefinition'
+              description: Definitions for object properties
+
+    ProductListResponse:
+      type: object
+      properties:
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/Product'
+        pagination:
+          type: object
+          properties:
+            currentPage:
+              type: integer
+            totalPages:
+              type: integer
+            totalItems:
+              type: integer
+            itemsPerPage:
+              type: integer
+            hasNextPage:
+              type: boolean
+            hasPrevPage:
+              type: boolean
+        filters:
+          type: object
+          properties:
+            available:
+              type: object
+              additionalProperties:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FilterOption'
+            applied:
+              type: object
+              description: Currently applied filters
+
+    FilterOption:
+      type: object
+      properties:
+        value:
+          type: object
+          description: Filter value
+        label:
+          type: string
+          description: Display label
+        count:
+          type: integer
+          description: Number of items with this value
+
+    ProductStats:
+      type: object
+      properties:
+        totalProducts:
+          type: integer
+          description: Total number of products
+        byCategory:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              count:
+                type: integer
+                description: Products in this category
+              priceRange:
+                type: object
+                properties:
+                  min:
+                    type: number
+                  max:
+                    type: number
+                  avg:
+                    type: number
+              popularAttributes:
+                type: object
+                description: Most common attribute values
+              popularTags:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    tag:
+                      type: string
+                    count:
+                      type: integer
+
+    ValidationErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          example: "Validation failed"
+        details:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+              value:
+                type: object
+              code:
+                type: string
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error message
